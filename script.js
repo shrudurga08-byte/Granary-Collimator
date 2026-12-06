@@ -872,6 +872,128 @@
     }
 
     // =========================================================================
+    // CLOGGED AUGER HOPPERS & JAM COLLISION PHYSICS (Phase 11)
+    // =========================================================================
+    function spawnSpark(x, y, color) {
+        if (state.sparks.length > 90) return;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 110;
+        state.sparks.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            color
+        });
+    }
+
+    function updateSparks(dt) {
+        for (let i = state.sparks.length - 1; i >= 0; i--) {
+            const s = state.sparks[i];
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vx *= 0.94;
+            s.vy *= 0.94;
+            s.life -= dt;
+            if (s.life <= 0) {
+                state.sparks.splice(i, 1);
+            }
+        }
+    }
+
+    function drawSparks() {
+        for (const s of state.sparks) {
+            const alpha = clamp(s.life / s.maxLife, 0, 1);
+            ctx.fillStyle = s.color;
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function updateHoppersAndIntegrity(dt) {
+        if (!state.level || !state.level.hoppers) return;
+        for (const h of state.level.hoppers) {
+            if (h.moveAmp && h.moveSpeed) {
+                const phase = h.movePhase || 0;
+                h.y = h.baseY + Math.sin(state.levelTime * h.moveSpeed + phase) * h.moveAmp;
+            }
+        }
+
+        const stats = state.lastRayStats || { activeHopperHits: 0, standbyHopperHits: 0 };
+        if (stats.activeHopperHits > 0) {
+            const drain = (8 + stats.activeHopperHits * 3.8) * dt;
+            state.integrity = clamp(state.integrity - drain, 0, 100);
+            state.shakeTime = 0.09;
+            state.shakeMagnitude = 3.2;
+            if (state.integrity <= 0 && typeof handleGameOver === "function") {
+                handleGameOver();
+            }
+        } else {
+            state.integrity = clamp(state.integrity + 5 * dt, 0, 100);
+        }
+    }
+
+    function drawAugerHopper(h) {
+        ctx.save();
+        // If moving hopper, draw its vertical patrol track
+        if (h.moveAmp) {
+            ctx.strokeStyle = "rgba(255, 77, 90, 0.25)";
+            ctx.setLineDash([4, 5]);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(h.x, h.baseY - h.moveAmp);
+            ctx.lineTo(h.x, h.baseY + h.moveAmp);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        ctx.translate(h.x, h.y);
+
+        // Outer rusted hopper casing
+        const ringColor = h.standby ? "#9e7a34" : "#ff4d5a";
+        ctx.fillStyle = "#1d1a1c";
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating clogged auger screw blades
+        ctx.save();
+        const spin = h.standby ? state.elapsed * 0.4 : state.elapsed * 3.1;
+        ctx.rotate(spin);
+        ctx.strokeStyle = h.standby ? "#c89d4c" : "#d46a4e";
+        ctx.lineWidth = 4;
+        for (let k = 0; k < 3; k++) {
+            const a = (k * Math.PI * 2) / 3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * (h.r - 6), Math.sin(a) * (h.r - 6));
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // Jammed wheat grain cluster center
+        ctx.fillStyle = h.standby ? "#b38c3e" : "#78312a";
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warning tag
+        ctx.font = "700 9px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = h.standby ? "#ffd57a" : "#ff8b94";
+        ctx.fillText(h.standby ? "STANDBY AUGER" : "CLOGGED AUGER", 0, h.r + 14);
+        ctx.restore();
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -929,6 +1051,10 @@
     function update(dt) {
         state.elapsed += dt;
         updateDustMotes(dt);
+        updateSparks(dt);
+        if (state.shakeTime > 0) {
+            state.shakeTime = Math.max(0, state.shakeTime - dt);
+        }
         if (state.mode !== GAME_STATE.PLAYING) {
             return;
         }
@@ -939,17 +1065,27 @@
             state.harmonicPhase = (state.harmonicPhase % PHASE_COUNT) + 1;
         }
         updateSelectedChuteFromKeys(dt);
+        updateHoppersAndIntegrity(dt);
         traceAllRays();
         updateTargetLock(dt);
     }
 
     function render() {
         ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        ctx.save();
+        if (state.shakeTime > 0) {
+            const dx = (Math.random() - 0.5) * state.shakeMagnitude * 2;
+            const dy = (Math.random() - 0.5) * state.shakeMagnitude * 2;
+            ctx.translate(dx, dy);
+        }
         drawTerracedElevatorBackdrop();
         if (state.level) {
             drawParticleRays();
             if (state.level.barriers) {
                 state.level.barriers.forEach(drawPhaseBarrier);
+            }
+            if (state.level.hoppers) {
+                state.level.hoppers.forEach(drawAugerHopper);
             }
             drawEmitter(state.level.emitter);
             if (state.level.target) {
@@ -958,7 +1094,9 @@
             state.level.collimators.forEach((chute, idx) => {
                 drawCollimator(chute, idx === state.selectedChute);
             });
+            drawSparks();
         }
+        ctx.restore();
     }
 
     let lastTimestamp = 0;
