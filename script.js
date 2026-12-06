@@ -12,10 +12,12 @@
     const GAME_STATE = Object.freeze({
         MENU: "MENU",
         PLAYING: "PLAYING",
+        PAUSED: "PAUSED",
         LEVEL_CLEAR: "LEVEL_CLEAR",
         GAME_OVER: "GAME_OVER",
         VICTORY: "VICTORY"
     });
+    const BEST_TIMES_KEY = "granary_collimator_best_times_v1";
 
     const PHASES_CATALOG = [
         { id: 1, name: "Stage Shell & DOM", band: "CYAN", detail: "Single-screen HTML5 stage and HUD layout" },
@@ -57,6 +59,8 @@
         lockPct: document.getElementById("hud-lock-pct"),
         integrityBar: document.getElementById("hud-integrity-bar"),
         integrityPct: document.getElementById("hud-integrity-pct"),
+        timer: document.getElementById("hud-timer"),
+        best: document.getElementById("hud-best"),
         levelBtns: Array.from(document.querySelectorAll(".lvl-btn")),
         btnPhases: document.getElementById("btn-phases"),
         btnMute: document.getElementById("btn-mute"),
@@ -406,6 +410,18 @@
         ctx.fillRect(2, halfSlit, 14, 3);
 
         // Aim guide nozzle rod & handle
+        if (isSelected) {
+            ctx.save();
+            ctx.setLineDash([5, 7]);
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.32)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(48, 0);
+            ctx.lineTo(360, 0);
+            ctx.stroke();
+            ctx.restore();
+        }
+
         ctx.strokeStyle = isTight ? "rgba(46, 230, 214, 0.75)" : "rgba(231, 180, 72, 0.65)";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -871,10 +887,11 @@
         }
 
         const label = mode === "CYAN" ? "OPEN" : mode === "AMBER" ? "NARROW" : "SEALED";
+        const glyph = mode === "CYAN" ? "○" : mode === "AMBER" ? "||" : "×";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = col;
-        ctx.fillText(`P${String(localPhase).padStart(2, "0")} · ${label}`, barrier.x, barrier.y - halfH - 18);
+        ctx.fillText(`P${String(localPhase).padStart(2, "0")} · ${glyph} ${label}`, barrier.x, barrier.y - halfH - 18);
         ctx.restore();
     }
 
@@ -1299,11 +1316,37 @@
         dom.integrityBar.classList.toggle("low", intRounded < 40);
         dom.integrityPct.textContent = `${intRounded}%`;
 
+        dom.timer.textContent = `${state.levelTime.toFixed(1)}s`;
+        const bestMap = loadBestTimes();
+        const bestVal = bestMap[state.levelIndex];
+        dom.best.textContent = bestVal ? `BEST ${bestVal.toFixed(1)}s` : "BEST --";
+
         dom.levelBtns.forEach((btn, idx) => {
             btn.classList.toggle("active", idx === state.levelIndex);
         });
 
         syncDockFromChute();
+    }
+
+    function loadBestTimes() {
+        try {
+            const raw = localStorage.getItem(BEST_TIMES_KEY);
+            return raw ? JSON.parse(raw) : {};
+        } catch {
+            return {};
+        }
+    }
+
+    function saveBestTime(levelIndex, seconds) {
+        try {
+            const map = loadBestTimes();
+            if (!map[levelIndex] || seconds < map[levelIndex]) {
+                map[levelIndex] = Number(seconds.toFixed(1));
+                localStorage.setItem(BEST_TIMES_KEY, JSON.stringify(map));
+            }
+        } catch {
+            // Ignore storage errors in private contexts
+        }
     }
 
     function showOverlay(mode) {
@@ -1369,6 +1412,7 @@
 
     function handleLevelComplete() {
         if (state.mode !== GAME_STATE.PLAYING) return;
+        saveBestTime(state.levelIndex, state.levelTime);
         audioEngine.playLevelClear();
         if (state.levelIndex < LEVEL_DEFINITIONS.length - 1) {
             showOverlay(GAME_STATE.LEVEL_CLEAR);
@@ -1466,12 +1510,21 @@
     function bindBaseEvents() {
         window.addEventListener("keydown", (e) => {
             state.keys.add(e.code);
-            if (e.code === "KeyR") {
+            if (e.code === "Escape" && !dom.phasesModal.classList.contains("hidden")) {
+                dom.phasesModal.classList.add("hidden");
+            } else if (e.code === "Enter" && state.mode !== GAME_STATE.PLAYING && state.mode !== GAME_STATE.PAUSED) {
+                e.preventDefault();
+                dom.overlayPrimary.click();
+            } else if (e.code === "KeyR") {
                 e.preventDefault();
                 startLevel(state.levelIndex);
             } else if (e.code === "KeyM") {
                 state.muted = !state.muted;
                 dom.btnMute.textContent = state.muted ? "SFX: OFF" : "SFX: ON";
+            } else if (e.code === "KeyP" || (e.code === "Space" && (state.mode === GAME_STATE.PLAYING || state.mode === GAME_STATE.PAUSED))) {
+                e.preventDefault();
+                state.mode = state.mode === GAME_STATE.PLAYING ? GAME_STATE.PAUSED : GAME_STATE.PLAYING;
+                audioEngine.playClick();
             } else if (e.code === "Tab" && state.level) {
                 e.preventDefault();
                 state.selectedChute = (state.selectedChute + 1) % state.level.collimators.length;
@@ -1583,6 +1636,14 @@
             });
             drawSparks();
             drawLevelBanner();
+        }
+        if (state.mode === GAME_STATE.PAUSED) {
+            ctx.fillStyle = "rgba(10, 15, 22, 0.58)";
+            ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+            ctx.font = "800 28px Segoe UI, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#e7b448";
+            ctx.fillText("PAUSED — PRESS P OR SPACE TO RESUME", LOGICAL_WIDTH * 0.5, LOGICAL_HEIGHT * 0.5);
         }
         ctx.restore();
     }
