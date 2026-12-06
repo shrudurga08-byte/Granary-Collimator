@@ -127,6 +127,118 @@
     };
 
     // =========================================================================
+    // TERRACED ELEVATOR ARCHITECTURE & ATMOSPHERE (Phases 4-5)
+    // =========================================================================
+    function initDustMotes() {
+        state.dustMotes = [];
+        for (let i = 0; i < 42; i++) {
+            state.dustMotes.push({
+                x: Math.random() * LOGICAL_WIDTH,
+                y: Math.random() * LOGICAL_HEIGHT,
+                r: 0.9 + Math.random() * 1.9,
+                vx: 5 + Math.random() * 11,
+                vy: -3 + Math.random() * 6,
+                alpha: 0.14 + Math.random() * 0.25
+            });
+        }
+    }
+
+    function updateDustMotes(dt) {
+        for (const mote of state.dustMotes) {
+            mote.x += mote.vx * dt;
+            mote.y += mote.vy * dt;
+            if (mote.x > LOGICAL_WIDTH + 10) mote.x = -10;
+            if (mote.y < -10) mote.y = LOGICAL_HEIGHT + 10;
+            if (mote.y > LOGICAL_HEIGHT + 10) mote.y = -10;
+        }
+    }
+
+    function drawTerracedElevatorBackdrop() {
+        const bgGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0, "#131b24");
+        bgGrad.addColorStop(0.55, "#111820");
+        bgGrad.addColorStop(1, "#0b1016");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Subtle engineering blueprint grid
+        ctx.strokeStyle = "rgba(74, 102, 130, 0.11)";
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= LOGICAL_WIDTH; x += 40) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, LOGICAL_HEIGHT);
+            ctx.stroke();
+        }
+        for (let y = 0; y <= LOGICAL_HEIGHT; y += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(LOGICAL_WIDTH, y);
+            ctx.stroke();
+        }
+
+        // Terraced grain elevator silo silhouettes & stepped deck tiers
+        const terraces = [
+            { x: 0, y: 500, w: 360, h: 140 },
+            { x: 340, y: 530, w: 380, h: 110 },
+            { x: 700, y: 555, w: 380, h: 85 }
+        ];
+        for (const t of terraces) {
+            const tGrad = ctx.createLinearGradient(0, t.y, 0, LOGICAL_HEIGHT);
+            tGrad.addColorStop(0, "#1c2633");
+            tGrad.addColorStop(1, "#0d131a");
+            ctx.fillStyle = tGrad;
+            ctx.fillRect(t.x, t.y, t.w, t.h);
+            ctx.strokeStyle = "#314154";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(t.x, t.y);
+            ctx.lineTo(t.x + t.w, t.y);
+            ctx.stroke();
+        }
+
+        // Overhead terraced gantry beams & silo drum silhouettes
+        const silos = [
+            { x: 42, w: 68, top: 24, bottom: 500 },
+            { x: 122, w: 54, top: 52, bottom: 500 },
+            { x: 960, w: 76, top: 30, bottom: 555 }
+        ];
+        for (const s of silos) {
+            const sGrad = ctx.createLinearGradient(s.x, 0, s.x + s.w, 0);
+            sGrad.addColorStop(0, "rgba(32, 43, 56, 0.55)");
+            sGrad.addColorStop(0.45, "rgba(56, 72, 92, 0.35)");
+            sGrad.addColorStop(1, "rgba(20, 27, 36, 0.65)");
+            ctx.fillStyle = sGrad;
+            ctx.fillRect(s.x, s.top, s.w, s.bottom - s.top);
+
+            // Corrugation ribs
+            ctx.strokeStyle = "rgba(130, 155, 180, 0.08)";
+            ctx.lineWidth = 1;
+            for (let ry = s.top + 16; ry < s.bottom; ry += 18) {
+                ctx.beginPath();
+                ctx.moveTo(s.x + 2, ry);
+                ctx.lineTo(s.x + s.w - 2, ry);
+                ctx.stroke();
+            }
+        }
+
+        // Warm overhead wheat-amber light shaft
+        const glow = ctx.createRadialGradient(130, 120, 20, 240, 260, 520);
+        glow.addColorStop(0, "rgba(231, 180, 72, 0.10)");
+        glow.addColorStop(1, "rgba(231, 180, 72, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Ambient floating grain dust motes
+        for (const mote of state.dustMotes) {
+            ctx.fillStyle = `rgba(242, 205, 124, ${mote.alpha})`;
+            ctx.beginPath();
+            ctx.arc(mote.x, mote.y, mote.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -164,6 +276,7 @@
 
     function update(dt) {
         state.elapsed += dt;
+        updateDustMotes(dt);
         if (state.mode !== GAME_STATE.PLAYING) {
             return;
         }
@@ -177,8 +290,7 @@
 
     function render() {
         ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        ctx.fillStyle = "#10161d";
-        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        drawTerracedElevatorBackdrop();
     }
 
     let lastTimestamp = 0;
@@ -194,6 +306,7 @@
     }
 
     function init() {
+        initDustMotes();
         bindBaseEvents();
         requestAnimationFrame(gameLoop);
     }
