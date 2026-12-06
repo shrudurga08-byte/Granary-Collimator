@@ -1017,6 +1017,30 @@
                 { x: 820, y: 405, baseY: 405, r: 30, standby: true }
             ],
             target: { x: 970, y: 320, height: 48, idealAngleDeg: 0 }
+        },
+        {
+            id: 2,
+            name: "LEVEL 2/3 · CHUTE PHASE RELAY",
+            shortTitle: "Chute Phase Relay",
+            brief: "Steer narrowed parallel rays across cycling Red, Amber, and Cyan barriers while avoiding active auger hoppers.",
+            hint: "Narrow C1 & C2 below 26px to thread Amber slits, angle C1 down (+14°) through Barrier A, and level C2 into the target.",
+            alignThreshold: 76,
+            emitter: { x: 88, y: 195, angleDeg: 8, spreadDeg: 15, sourceWidth: 54 },
+            collimators: [
+                { id: "C1", x: 280, y: 315, minY: 145, maxY: 365, angleDeg: -10, slitWidth: 78 },
+                { id: "C2", x: 650, y: 400, minY: 235, maxY: 430, angleDeg: 14, slitWidth: 74 }
+            ],
+            barriers: [
+                { x: 465, y: 268, height: 150, phaseOffset: 0 },
+                { x: 820, y: 314, height: 148, phaseOffset: 2 }
+            ],
+            hoppers: [
+                { x: 465, y: 132, baseY: 132, r: 30, standby: false },
+                { x: 465, y: 400, baseY: 400, r: 30, standby: false },
+                { x: 650, y: 185, baseY: 185, r: 30, standby: false },
+                { x: 650, y: 472, baseY: 472, r: 30, standby: false }
+            ],
+            target: { x: 970, y: 314, height: 42, idealAngleDeg: 0 }
         }
     ];
 
