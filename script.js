@@ -1183,6 +1183,247 @@
     };
 
     // =========================================================================
+    // HUD TELEMETRY, OVERLAYS & INTERACTION FLOW (Phases 17-18)
+    // =========================================================================
+    function buildPhaseStripAndModal() {
+        dom.phaseStrip.innerHTML = "";
+        for (let p = 1; p <= PHASE_COUNT; p++) {
+            const pip = document.createElement("span");
+            const band = getPhaseBand(p);
+            pip.className = "phase-pip";
+            pip.style.background = band === "CYAN" ? "#2ee6d6" : band === "AMBER" ? "#ffb830" : "#ff4d5a";
+            pip.style.color = pip.style.background;
+            pip.dataset.phase = String(p);
+            dom.phaseStrip.appendChild(pip);
+        }
+
+        dom.phaseModalGrid.innerHTML = "";
+        for (const item of PHASES_CATALOG) {
+            const cell = document.createElement("div");
+            cell.className = "phase-cell";
+            cell.innerHTML = `<strong>Phase ${String(item.id).padStart(2, "0")} · ${item.name}</strong><span>${item.detail}</span>`;
+            dom.phaseModalGrid.appendChild(cell);
+        }
+    }
+
+    function rebuildChutePills() {
+        if (!state.level) return;
+        dom.chutePills.innerHTML = "";
+        state.level.collimators.forEach((c, idx) => {
+            const btn = document.createElement("button");
+            btn.className = `chute-pill${idx === state.selectedChute ? " active" : ""}`;
+            btn.textContent = c.id;
+            btn.addEventListener("click", () => {
+                state.selectedChute = idx;
+                audioEngine.playClick();
+                syncDockFromChute();
+            });
+            dom.chutePills.appendChild(btn);
+        });
+        syncDockFromChute();
+    }
+
+    function syncDockFromChute() {
+        if (!state.level) return;
+        const pills = dom.chutePills.querySelectorAll(".chute-pill");
+        pills.forEach((p, idx) => p.classList.toggle("active", idx === state.selectedChute));
+
+        const chute = state.level.collimators[state.selectedChute];
+        if (!chute) return;
+
+        const slitRounded = Math.round(chute.slitWidth);
+        const angleRounded = Math.round(radToDeg(chute.angle));
+        const posPct = Math.round(((chute.y - chute.minY) / Math.max(1, chute.maxY - chute.minY)) * 100);
+
+        dom.sliderSlit.value = String(slitRounded);
+        dom.sliderAngle.value = String(angleRounded);
+        dom.sliderPos.value = String(posPct);
+
+        dom.valSlit.textContent = `${slitRounded} px`;
+        dom.valAngle.textContent = `${angleRounded}°`;
+        dom.valPos.textContent = `${posPct}%`;
+    }
+
+    function updateHudTelemetry() {
+        if (!state.level) return;
+        dom.levelName.textContent = state.level.name;
+
+        const band = getPhaseBand(state.harmonicPhase);
+        dom.phaseColor.textContent = band;
+        dom.phaseColor.className = `phase-pill phase-${band.toLowerCase()}`;
+        dom.phaseNum.textContent = `${String(state.harmonicPhase).padStart(2, "0")} / 20`;
+
+        const pips = dom.phaseStrip.children;
+        for (let i = 0; i < pips.length; i++) {
+            pips[i].classList.toggle("active", i + 1 === state.harmonicPhase);
+        }
+
+        dom.alignBar.style.width = `${state.alignmentPct}%`;
+        dom.alignPct.textContent = `${state.alignmentPct}%`;
+
+        const lockRounded = Math.round(state.apertureLock);
+        dom.lockBar.style.width = `${lockRounded}%`;
+        dom.lockPct.textContent = `${lockRounded}%`;
+
+        const intRounded = Math.round(state.integrity);
+        dom.integrityBar.style.width = `${intRounded}%`;
+        dom.integrityBar.classList.toggle("low", intRounded < 40);
+        dom.integrityPct.textContent = `${intRounded}%`;
+
+        dom.levelBtns.forEach((btn, idx) => {
+            btn.classList.toggle("active", idx === state.levelIndex);
+        });
+
+        syncDockFromChute();
+    }
+
+    function showOverlay(mode) {
+        state.mode = mode;
+        dom.overlayScreen.classList.remove("hidden");
+        dom.overlaySecondary.classList.add("hidden");
+        dom.overlayStats.innerHTML = "";
+
+        if (mode === GAME_STATE.MENU) {
+            dom.overlayTag.textContent = "TERRACED GRAIN ELEVATOR · 3 LEVELS · 20 PHASES";
+            dom.overlayTitle.textContent = "GRANARY COLLIMATOR";
+            dom.overlayDesc.textContent =
+                "Narrow diverging particle beams through silo-chute collimator arrays and align parallel rays into target apertures as color-coded barriers cycle through Red, Amber, and Cyan phases.";
+            dom.overlayStats.innerHTML = `
+                <div class="stat-chip">SLIT WIDTH<strong>Q / E or Drag Jaws</strong></div>
+                <div class="stat-chip">ANGLE &amp; HEIGHT<strong>WASD or Drag Hub</strong></div>
+                <div class="stat-chip">SWITCH / RESET<strong>Tab · R Instant</strong></div>
+            `;
+            dom.overlayPrimary.textContent = "Start Level 1";
+        } else if (mode === GAME_STATE.LEVEL_CLEAR) {
+            const lvlNum = state.levelIndex + 1;
+            dom.overlayTag.textContent = `STAGE ${lvlNum} CALIBRATED`;
+            dom.overlayTitle.textContent = `${state.level.shortTitle.toUpperCase()} CLEAR!`;
+            dom.overlayDesc.textContent = "Parallel grain-ray collimation locked cleanly into the target aperture.";
+            dom.overlayStats.innerHTML = `
+                <div class="stat-chip">TIME<strong>${state.levelTime.toFixed(1)}s</strong></div>
+                <div class="stat-chip">SILO INTEGRITY<strong>${Math.round(state.integrity)}%</strong></div>
+                <div class="stat-chip">ALIGNMENT<strong>${state.alignmentPct}%</strong></div>
+            `;
+            dom.overlayPrimary.textContent = `Advance to Level ${lvlNum + 1}`;
+            dom.overlaySecondary.textContent = "Replay Level";
+            dom.overlaySecondary.classList.remove("hidden");
+        } else if (mode === GAME_STATE.VICTORY) {
+            dom.overlayTag.textContent = "ALL 3 TERRACED ELEVATORS COMPLETE";
+            dom.overlayTitle.textContent = "COLLIMATOR MASTERED!";
+            dom.overlayDesc.textContent =
+                "Every terraced silo array is synchronized across all 20 harmonic phases with zero auger overload.";
+            dom.overlayStats.innerHTML = `
+                <div class="stat-chip">FINAL TIME<strong>${state.levelTime.toFixed(1)}s</strong></div>
+                <div class="stat-chip">INTEGRITY<strong>${Math.round(state.integrity)}%</strong></div>
+                <div class="stat-chip">LEVELS<strong>3 / 3 CLEAR</strong></div>
+            `;
+            dom.overlayPrimary.textContent = "Play Again (Level 1)";
+        } else if (mode === GAME_STATE.GAME_OVER) {
+            dom.overlayTag.textContent = "AUGER JAM OVERLOAD";
+            dom.overlayTitle.textContent = "SILO INTEGRITY LOST";
+            dom.overlayDesc.textContent =
+                "Particle rays struck clogged auger hoppers for too long. Narrow your collimator slit and steer clear of spinning augers.";
+            dom.overlayStats.innerHTML = `
+                <div class="stat-chip">LEVEL<strong>${state.levelIndex + 1} / 3</strong></div>
+                <div class="stat-chip">LOCK REACHED<strong>${Math.round(state.apertureLock)}%</strong></div>
+            `;
+            dom.overlayPrimary.textContent = "Instant Retry (R)";
+        }
+    }
+
+    function startLevel(index) {
+        loadLevel(index);
+        state.mode = GAME_STATE.PLAYING;
+        dom.overlayScreen.classList.add("hidden");
+        updateHudTelemetry();
+    }
+
+    function handleLevelComplete() {
+        if (state.mode !== GAME_STATE.PLAYING) return;
+        audioEngine.playLevelClear();
+        if (state.levelIndex < LEVEL_DEFINITIONS.length - 1) {
+            showOverlay(GAME_STATE.LEVEL_CLEAR);
+        } else {
+            showOverlay(GAME_STATE.VICTORY);
+        }
+    }
+
+    function handleGameOver() {
+        if (state.mode !== GAME_STATE.PLAYING) return;
+        audioEngine.playGameOver();
+        showOverlay(GAME_STATE.GAME_OVER);
+    }
+
+    function bindUiEvents() {
+        dom.sliderSlit.addEventListener("input", () => {
+            if (!state.level) return;
+            const chute = state.level.collimators[state.selectedChute];
+            if (!chute) return;
+            chute.slitWidth = Number(dom.sliderSlit.value);
+            audioEngine.playClick();
+            syncDockFromChute();
+        });
+
+        dom.sliderAngle.addEventListener("input", () => {
+            if (!state.level) return;
+            const chute = state.level.collimators[state.selectedChute];
+            if (!chute) return;
+            chute.angle = degToRad(Number(dom.sliderAngle.value));
+            syncDockFromChute();
+        });
+
+        dom.sliderPos.addEventListener("input", () => {
+            if (!state.level) return;
+            const chute = state.level.collimators[state.selectedChute];
+            if (!chute) return;
+            const pct = Number(dom.sliderPos.value) / 100;
+            chute.y = chute.minY + pct * (chute.maxY - chute.minY);
+            syncDockFromChute();
+        });
+
+        dom.levelBtns.forEach((btn, idx) => {
+            btn.addEventListener("click", () => {
+                audioEngine.playClick();
+                startLevel(idx);
+            });
+        });
+
+        dom.btnRestart.addEventListener("click", () => {
+            audioEngine.playClick();
+            startLevel(state.levelIndex);
+        });
+
+        dom.btnMute.addEventListener("click", () => {
+            state.muted = !state.muted;
+            dom.btnMute.textContent = state.muted ? "SFX: OFF" : "SFX: ON";
+        });
+
+        dom.btnPhases.addEventListener("click", () => {
+            dom.phasesModal.classList.remove("hidden");
+        });
+
+        dom.btnClosePhases.addEventListener("click", () => {
+            dom.phasesModal.classList.add("hidden");
+        });
+
+        dom.overlayPrimary.addEventListener("click", () => {
+            audioEngine.playClick();
+            if (state.mode === GAME_STATE.MENU || state.mode === GAME_STATE.VICTORY) {
+                startLevel(0);
+            } else if (state.mode === GAME_STATE.LEVEL_CLEAR) {
+                startLevel(state.levelIndex + 1);
+            } else {
+                startLevel(state.levelIndex);
+            }
+        });
+
+        dom.overlaySecondary.addEventListener("click", () => {
+            audioEngine.playClick();
+            startLevel(state.levelIndex);
+        });
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -1196,6 +1437,25 @@
     function bindBaseEvents() {
         window.addEventListener("keydown", (e) => {
             state.keys.add(e.code);
+            if (e.code === "KeyR") {
+                e.preventDefault();
+                startLevel(state.levelIndex);
+            } else if (e.code === "KeyM") {
+                state.muted = !state.muted;
+                dom.btnMute.textContent = state.muted ? "SFX: OFF" : "SFX: ON";
+            } else if (e.code === "Tab" && state.level) {
+                e.preventDefault();
+                state.selectedChute = (state.selectedChute + 1) % state.level.collimators.length;
+                audioEngine.playClick();
+                syncDockFromChute();
+            } else if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+                const idx = Number(e.code.replace("Digit", "")) - 1;
+                if (state.level && idx < state.level.collimators.length) {
+                    state.selectedChute = idx;
+                    audioEngine.playClick();
+                    syncDockFromChute();
+                }
+            }
         });
         window.addEventListener("keyup", (e) => {
             state.keys.delete(e.code);
@@ -1251,12 +1511,18 @@
         state.phaseTimer += dt;
         if (state.phaseTimer >= PHASE_STEP_DURATION) {
             state.phaseTimer -= PHASE_STEP_DURATION;
+            const prevBand = getPhaseBand(state.harmonicPhase);
             state.harmonicPhase = (state.harmonicPhase % PHASE_COUNT) + 1;
+            const nextBand = getPhaseBand(state.harmonicPhase);
+            if (prevBand !== nextBand && state.level.barriers && state.level.barriers.length > 0) {
+                audioEngine.playPhaseChime(nextBand);
+            }
         }
         updateSelectedChuteFromKeys(dt);
         updateHoppersAndIntegrity(dt);
         traceAllRays();
         updateTargetLock(dt);
+        updateHudTelemetry();
     }
 
     function render() {
@@ -1302,9 +1568,13 @@
     }
 
     function init() {
+        buildPhaseStripAndModal();
         initDustMotes();
         bindBaseEvents();
+        bindUiEvents();
         loadLevel(0);
+        updateHudTelemetry();
+        showOverlay(GAME_STATE.MENU);
         requestAnimationFrame(gameLoop);
     }
 
