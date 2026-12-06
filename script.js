@@ -410,6 +410,18 @@
         ctx.fillRect(2, halfSlit, 14, 3);
 
         // Aim guide nozzle rod & handle
+        if (isSelected) {
+            ctx.save();
+            ctx.setLineDash([5, 7]);
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.32)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(48, 0);
+            ctx.lineTo(360, 0);
+            ctx.stroke();
+            ctx.restore();
+        }
+
         ctx.strokeStyle = isTight ? "rgba(46, 230, 214, 0.75)" : "rgba(231, 180, 72, 0.65)";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -875,10 +887,11 @@
         }
 
         const label = mode === "CYAN" ? "OPEN" : mode === "AMBER" ? "NARROW" : "SEALED";
+        const glyph = mode === "CYAN" ? "○" : mode === "AMBER" ? "||" : "×";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillStyle = col;
-        ctx.fillText(`P${String(localPhase).padStart(2, "0")} · ${label}`, barrier.x, barrier.y - halfH - 18);
+        ctx.fillText(`P${String(localPhase).padStart(2, "0")} · ${glyph} ${label}`, barrier.x, barrier.y - halfH - 18);
         ctx.restore();
     }
 
