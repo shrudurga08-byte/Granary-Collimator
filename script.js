@@ -1041,6 +1041,31 @@
                 { x: 650, y: 472, baseY: 472, r: 30, standby: false }
             ],
             target: { x: 970, y: 314, height: 42, idealAngleDeg: 0 }
+        },
+        {
+            id: 3,
+            name: "LEVEL 3/3 · HIGH-PRESSURE FINALE",
+            shortTitle: "High-Pressure Finale",
+            brief: "Combine 3 silo-chute collimators with oscillating clogged auger hoppers and out-of-phase Red/Amber/Cyan barriers.",
+            hint: "Thread C1 (-18°) & C2 (-21°) with slit <= 24px between oscillating augers, then level C3 into the upper aperture.",
+            alignThreshold: 78,
+            emitter: { x: 85, y: 425, angleDeg: -10, spreadDeg: 16, sourceWidth: 56 },
+            collimators: [
+                { id: "C1", x: 250, y: 310, minY: 255, maxY: 465, angleDeg: 10, slitWidth: 80 },
+                { id: "C2", x: 595, y: 205, minY: 165, maxY: 385, angleDeg: 12, slitWidth: 76 },
+                { id: "C3", x: 875, y: 275, minY: 135, maxY: 310, angleDeg: -14, slitWidth: 70 }
+            ],
+            barriers: [
+                { x: 490, y: 318, height: 150, phaseOffset: 0 },
+                { x: 805, y: 203, height: 144, phaseOffset: 3 }
+            ],
+            hoppers: [
+                { x: 390, y: 230, baseY: 230, moveAmp: 52, moveSpeed: 1.6, movePhase: 0, r: 28, standby: false },
+                { x: 390, y: 470, baseY: 470, moveAmp: 52, moveSpeed: 1.6, movePhase: Math.PI, r: 28, standby: false },
+                { x: 720, y: 120, baseY: 120, moveAmp: 32, moveSpeed: 1.5, movePhase: 0.4, r: 26, standby: false },
+                { x: 720, y: 345, baseY: 345, moveAmp: 50, moveSpeed: 1.85, movePhase: 1.1, r: 28, standby: false }
+            ],
+            target: { x: 975, y: 180, height: 38, idealAngleDeg: 0 }
         }
     ];
 
