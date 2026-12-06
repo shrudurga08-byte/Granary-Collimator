@@ -729,6 +729,75 @@
     }
 
     // =========================================================================
+    // TARGET APERTURE RECEIVER & LOCK-IN SCORING (Phase 9)
+    // =========================================================================
+    function updateTargetLock(dt) {
+        if (!state.level || !state.level.target) return;
+        const stats = state.lastRayStats || { targetHits: 0, activeHopperHits: 0 };
+        const threshold = state.level.alignThreshold || 75;
+        const isAligned = state.alignmentPct >= threshold && stats.activeHopperHits === 0;
+
+        if (isAligned) {
+            state.apertureLock = clamp(state.apertureLock + 58 * dt, 0, 100);
+        } else {
+            state.apertureLock = clamp(state.apertureLock - 14 * dt, 0, 100);
+        }
+
+        if (state.apertureLock >= 100) {
+            if (typeof handleLevelComplete === "function") {
+                handleLevelComplete();
+            }
+        }
+    }
+
+    function drawTargetAperture(tgt) {
+        const halfH = tgt.height * 0.5;
+        const lockedRatio = state.apertureLock / 100;
+        const isCharging = state.alignmentPct >= (state.level.alignThreshold || 75) &&
+            (!state.lastRayStats || state.lastRayStats.activeHopperHits === 0);
+
+        ctx.save();
+        // Receiver bulkhead
+        ctx.fillStyle = "#1d2733";
+        ctx.strokeStyle = isCharging ? "#2ee6d6" : "#5c728a";
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(tgt.x, tgt.y - halfH - 22, 46, tgt.height + 44);
+        ctx.strokeRect(tgt.x, tgt.y - halfH - 22, 46, tgt.height + 44);
+
+        // Inner aperture slot
+        ctx.fillStyle = isCharging ? "rgba(46, 230, 214, 0.25)" : "rgba(15, 21, 28, 0.9)";
+        ctx.fillRect(tgt.x - 4, tgt.y - halfH, 16, tgt.height);
+        ctx.strokeStyle = isCharging ? "#2ee6d6" : "#e7b448";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tgt.x - 4, tgt.y - halfH, 16, tgt.height);
+
+        // Lock-in circular progress gauge
+        const gaugeX = tgt.x + 26;
+        const gaugeY = tgt.y;
+        ctx.strokeStyle = "#263342";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(gaugeX, gaugeY, 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (lockedRatio > 0) {
+            ctx.strokeStyle = lockedRatio > 0.75 ? "#2ee6d6" : "#ffb830";
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(gaugeX, gaugeY, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lockedRatio);
+            ctx.stroke();
+        }
+
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = isCharging ? "#2ee6d6" : "#e7b448";
+        ctx.fillText("TARGET APERTURE", tgt.x + 18, tgt.y - halfH - 30);
+        ctx.fillStyle = "#eef3f7";
+        ctx.fillText(`${Math.round(state.apertureLock)}%`, gaugeX, gaugeY + 3.5);
+        ctx.restore();
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -797,6 +866,7 @@
         }
         updateSelectedChuteFromKeys(dt);
         traceAllRays();
+        updateTargetLock(dt);
     }
 
     function render() {
@@ -805,6 +875,9 @@
         if (state.level) {
             drawParticleRays();
             drawEmitter(state.level.emitter);
+            if (state.level.target) {
+                drawTargetAperture(state.level.target);
+            }
             state.level.collimators.forEach((chute, idx) => {
                 drawCollimator(chute, idx === state.selectedChute);
             });
