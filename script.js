@@ -930,6 +930,7 @@
             state.integrity = clamp(state.integrity - drain, 0, 100);
             state.shakeTime = 0.09;
             state.shakeMagnitude = 3.2;
+            audioEngine.playJamBuzz();
             if (state.integrity <= 0 && typeof handleGameOver === "function") {
                 handleGameOver();
             }
@@ -1112,6 +1113,74 @@
         ctx.fillText(state.level.hint, 32, 33);
         ctx.restore();
     }
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO SYNTHESIZER (Phase 16)
+    // =========================================================================
+    const audioEngine = {
+        ctx: null,
+        lastJamAt: 0,
+        lastClickAt: 0,
+        ensureContext() {
+            if (state.muted) return null;
+            if (!this.ctx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    this.ctx = new AudioCtx();
+                }
+            }
+            if (this.ctx && this.ctx.state === "suspended") {
+                this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+        },
+        playTone(freq, duration, type = "sine", gainPeak = 0.08, slideTo = null) {
+            const ac = this.ensureContext();
+            if (!ac) return;
+            const now = ac.currentTime;
+            const osc = ac.createOscillator();
+            const gain = ac.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideTo) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+            }
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+            osc.connect(gain);
+            gain.connect(ac.destination);
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        },
+        playClick() {
+            const now = performance.now();
+            if (now - this.lastClickAt < 75) return;
+            this.lastClickAt = now;
+            this.playTone(540, 0.045, "triangle", 0.045, 360);
+        },
+        playPhaseChime(band) {
+            if (band === "CYAN") this.playTone(660, 0.14, "sine", 0.06, 780);
+            else if (band === "AMBER") this.playTone(440, 0.12, "triangle", 0.05);
+            else this.playTone(220, 0.14, "sawtooth", 0.035, 175);
+        },
+        playJamBuzz() {
+            const now = performance.now();
+            if (now - this.lastJamAt < 240) return;
+            this.lastJamAt = now;
+            this.playTone(130, 0.14, "sawtooth", 0.06, 85);
+        },
+        playLevelClear() {
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+                setTimeout(() => this.playTone(freq, 0.22, "triangle", 0.08), idx * 90);
+            });
+        },
+        playGameOver() {
+            [320, 240, 165].forEach((freq, idx) => {
+                setTimeout(() => this.playTone(freq, 0.24, "sawtooth", 0.06), idx * 110);
+            });
+        }
+    };
 
     // =========================================================================
     // INPUT & LOOP BOOTSTRAP
