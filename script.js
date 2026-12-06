@@ -1012,7 +1012,7 @@
             brief: "Master silo-chute narrowing and parallel alignment before clogged auger hoppers begin cycling.",
             hint: "Drag C1 & C2 to Y=320, straighten Angle to 0°, and narrow Slit Width below 30px to clear standby augers.",
             alignThreshold: 72,
-            emitter: { x: 92, y: 320, angleDeg: 0, spreadDeg: 14, sourceWidth: 52 },
+            emitter: { x: 92, y: 320, angleDeg: 0, spreadDeg: 6, sourceWidth: 32 },
             collimators: [
                 { id: "C1", x: 330, y: 215, minY: 165, maxY: 475, angleDeg: 10, slitWidth: 74 },
                 { id: "C2", x: 650, y: 420, minY: 165, maxY: 475, angleDeg: -10, slitWidth: 70 }
@@ -1033,7 +1033,7 @@
             brief: "Steer narrowed parallel rays across cycling Red, Amber, and Cyan barriers while avoiding active auger hoppers.",
             hint: "Narrow C1 & C2 below 26px to thread Amber slits, angle C1 down (+14°) through Barrier A, and level C2 into the target.",
             alignThreshold: 76,
-            emitter: { x: 88, y: 195, angleDeg: 8, spreadDeg: 15, sourceWidth: 54 },
+            emitter: { x: 88, y: 195, angleDeg: 8, spreadDeg: 7, sourceWidth: 32 },
             collimators: [
                 { id: "C1", x: 280, y: 315, minY: 145, maxY: 365, angleDeg: -10, slitWidth: 78 },
                 { id: "C2", x: 650, y: 400, minY: 235, maxY: 430, angleDeg: 14, slitWidth: 74 }
@@ -1057,7 +1057,7 @@
             brief: "Combine 3 silo-chute collimators with oscillating clogged auger hoppers and out-of-phase Red/Amber/Cyan barriers.",
             hint: "Thread C1 (-18°) & C2 (-21°) with slit <= 24px between oscillating augers, then level C3 into the upper aperture.",
             alignThreshold: 78,
-            emitter: { x: 85, y: 425, angleDeg: -10, spreadDeg: 16, sourceWidth: 56 },
+            emitter: { x: 85, y: 425, angleDeg: -10, spreadDeg: 8, sourceWidth: 34 },
             collimators: [
                 { id: "C1", x: 250, y: 310, minY: 255, maxY: 465, angleDeg: 10, slitWidth: 80 },
                 { id: "C2", x: 595, y: 205, minY: 165, maxY: 385, angleDeg: 12, slitWidth: 76 },
@@ -1258,9 +1258,15 @@
         const angleRounded = Math.round(radToDeg(chute.angle));
         const posPct = Math.round(((chute.y - chute.minY) / Math.max(1, chute.maxY - chute.minY)) * 100);
 
-        dom.sliderSlit.value = String(slitRounded);
-        dom.sliderAngle.value = String(angleRounded);
-        dom.sliderPos.value = String(posPct);
+        if (document.activeElement !== dom.sliderSlit) {
+            dom.sliderSlit.value = String(slitRounded);
+        }
+        if (document.activeElement !== dom.sliderAngle) {
+            dom.sliderAngle.value = String(angleRounded);
+        }
+        if (document.activeElement !== dom.sliderPos) {
+            dom.sliderPos.value = String(posPct);
+        }
 
         dom.valSlit.textContent = `${slitRounded} px`;
         dom.valAngle.textContent = `${angleRounded}°`;
