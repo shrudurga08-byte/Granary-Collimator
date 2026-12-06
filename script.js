@@ -739,6 +739,13 @@
 
         if (isAligned) {
             state.apertureLock = clamp(state.apertureLock + 58 * dt, 0, 100);
+            if (Math.random() < 0.35) {
+                spawnSpark(
+                    state.level.target.x + 2,
+                    state.level.target.y + (Math.random() - 0.5) * state.level.target.height * 0.7,
+                    "#2ee6d6"
+                );
+            }
         } else {
             state.apertureLock = clamp(state.apertureLock - 14 * dt, 0, 100);
         }
@@ -1101,16 +1108,32 @@
     function drawLevelBanner() {
         if (!state.level) return;
         ctx.save();
-        ctx.fillStyle = "rgba(15, 22, 30, 0.78)";
+        ctx.fillStyle = "rgba(15, 22, 30, 0.82)";
         ctx.strokeStyle = "rgba(231, 180, 72, 0.35)";
         ctx.lineWidth = 1;
-        ctx.fillRect(20, 14, 700, 30);
-        ctx.strokeRect(20, 14, 700, 30);
+        ctx.fillRect(20, 14, 740, 30);
+        ctx.strokeRect(20, 14, 740, 30);
 
         ctx.font = "600 12px Segoe UI, sans-serif";
         ctx.fillStyle = "#e7d9b8";
         ctx.textAlign = "left";
         ctx.fillText(state.level.hint, 32, 33);
+
+        // Live tutorial/jam status pill on top right of playfield
+        const stats = state.lastRayStats || { standbyHopperHits: 0, activeHopperHits: 0 };
+        if (stats.activeHopperHits > 0) {
+            ctx.fillStyle = "rgba(255, 77, 90, 0.9)";
+            ctx.fillRect(776, 14, 284, 30);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "700 12px Segoe UI, sans-serif";
+            ctx.fillText("WARNING: AUGER JAM DRAINING INTEGRITY!", 790, 33);
+        } else if (stats.standbyHopperHits > 0) {
+            ctx.fillStyle = "rgba(255, 184, 48, 0.9)";
+            ctx.fillRect(776, 14, 284, 30);
+            ctx.fillStyle = "#10161d";
+            ctx.font = "700 12px Segoe UI, sans-serif";
+            ctx.fillText("STANDBY AUGER HIT — NARROW SLIT TO CLEAR", 788, 33);
+        }
         ctx.restore();
     }
 
@@ -1480,6 +1503,9 @@
             state.pointer.y = pt.y;
             if (state.pointer.down && state.mode === GAME_STATE.PLAYING) {
                 applyCollimatorDrag(pt.x, pt.y);
+            } else if (state.mode === GAME_STATE.PLAYING) {
+                const hover = pickCollimatorControl(pt.x, pt.y);
+                canvas.style.cursor = hover ? "pointer" : "default";
             }
         });
         canvas.addEventListener("wheel", (e) => {
