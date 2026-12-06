@@ -798,6 +798,80 @@
     }
 
     // =========================================================================
+    // 20-PHASE HARMONIC BARRIERS (Phase 10)
+    // =========================================================================
+    function getPhaseBand(phaseNumber) {
+        if (phaseNumber <= 8) return "CYAN";
+        if (phaseNumber <= 13) return "AMBER";
+        return "RED";
+    }
+
+    function getBarrierPhaseState(barrier) {
+        const offset = barrier.phaseOffset || 0;
+        const localPhase = ((state.harmonicPhase - 1 + offset) % PHASE_COUNT) + 1;
+        const mode = getPhaseBand(localPhase);
+        return { localPhase, mode };
+    }
+
+    function drawPhaseBarrier(barrier) {
+        const { localPhase, mode } = getBarrierPhaseState(barrier);
+        const halfH = barrier.height * 0.5;
+        const colorMap = {
+            CYAN: "#2ee6d6",
+            AMBER: "#ffb830",
+            RED: "#ff4d5a"
+        };
+        const col = colorMap[mode];
+
+        ctx.save();
+        // Barrier frame posts
+        ctx.fillStyle = "#1f2935";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.fillRect(barrier.x - 9, barrier.y - halfH - 12, 18, 12);
+        ctx.strokeRect(barrier.x - 9, barrier.y - halfH - 12, 18, 12);
+        ctx.fillRect(barrier.x - 9, barrier.y + halfH, 18, 12);
+        ctx.strokeRect(barrier.x - 9, barrier.y + halfH, 18, 12);
+
+        if (mode === "CYAN") {
+            ctx.setLineDash([6, 6]);
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.48)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(barrier.x, barrier.y - halfH);
+            ctx.lineTo(barrier.x, barrier.y + halfH);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        } else if (mode === "AMBER") {
+            const slitHalf = 15;
+            ctx.fillStyle = "rgba(255, 184, 48, 0.75)";
+            ctx.fillRect(barrier.x - 4, barrier.y - halfH, 8, halfH - slitHalf);
+            ctx.fillRect(barrier.x - 4, barrier.y + slitHalf, 8, halfH - slitHalf);
+            ctx.strokeStyle = "#ffe29a";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(barrier.x - 5, barrier.y - slitHalf, 10, slitHalf * 2);
+        } else {
+            ctx.fillStyle = "rgba(255, 77, 90, 0.72)";
+            ctx.fillRect(barrier.x - 5, barrier.y - halfH, 10, barrier.height);
+            ctx.strokeStyle = "#ff9ea5";
+            ctx.lineWidth = 1.5;
+            for (let y = barrier.y - halfH + 8; y < barrier.y + halfH - 4; y += 14) {
+                ctx.beginPath();
+                ctx.moveTo(barrier.x - 5, y);
+                ctx.lineTo(barrier.x + 5, y + 7);
+                ctx.stroke();
+            }
+        }
+
+        const label = mode === "CYAN" ? "OPEN" : mode === "AMBER" ? "NARROW" : "SEALED";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = col;
+        ctx.fillText(`P${String(localPhase).padStart(2, "0")} · ${label}`, barrier.x, barrier.y - halfH - 18);
+        ctx.restore();
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -874,6 +948,9 @@
         drawTerracedElevatorBackdrop();
         if (state.level) {
             drawParticleRays();
+            if (state.level.barriers) {
+                state.level.barriers.forEach(drawPhaseBarrier);
+            }
             drawEmitter(state.level.emitter);
             if (state.level.target) {
                 drawTargetAperture(state.level.target);
