@@ -100,6 +100,24 @@ html, body {
     min-width: 145px;
 }
 
+.metric-card.metric-compact {
+    min-width: 118px;
+}
+
+.timer-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.best-badge {
+    font-size: 10px;
+    color: var(--wheat-gold);
+    font-weight: 600;
+}
+
 .metric-label {
     display: block;
     font-size: 9px;
