@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Operator Login — Granary Collimator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-body">
+    <main class="login-shell">
+        <section class="login-card" aria-labelledby="login-heading">
+            <div class="login-header">
+                <div class="brand-badge" aria-hidden="true">GC</div>
+                <div>
+                    <div class="overlay-tag">TERRACED GRAIN ELEVATOR</div>
+                    <h1 id="login-heading">OPERATOR ACCESS</h1>
+                </div>
+            </div>
+
+            <div class="login-tabs" role="tablist" aria-label="Authentication Mode">
+                <button class="login-tab active" id="tab-signin" role="tab" aria-selected="true" type="button">Sign In</button>
+                <button class="login-tab" id="tab-register" role="tab" aria-selected="false" type="button">Register</button>
+            </div>
+
+            <form id="login-form" class="login-form" novalidate>
+                <div class="form-field">
+                    <label for="operator-name">OPERATOR CALLSIGN OR EMAIL</label>
+                    <input
+                        type="text"
+                        id="operator-name"
+                        name="operator"
+                        placeholder="e.g. sharvesh@granary.io"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="operator-password">ACCESS KEY / PASSWORD</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            id="operator-password"
+                            name="password"
+                            placeholder="Minimum 4 characters"
+                            autocomplete="current-password"
+                            required
+                        >
+                        <button type="button" class="toggle-pass-btn" id="btn-toggle-pass" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="remember-me" checked>
+                        <span>Keep operator logged in</span>
+                    </label>
+                    <span class="phase-pill phase-cyan">20-PHASE SYNC</span>
+                </div>
+
+                <div class="login-message hidden" id="login-message" role="alert"></div>
+
+                <button type="submit" class="primary-btn login-submit" id="btn-submit">Enter Collimator Bay</button>
+                <button type="button" class="secondary-btn login-guest" id="btn-guest">Continue as Guest Operator</button>
+            </form>
+
+            <footer class="login-footer">
+                <a href="index.html" class="back-link">← Return directly to Playfield</a>
+            </footer>
+        </section>
+    </main>
+
+    <script>
+        (() => {
+            "use strict";
+            const OPERATOR_KEY = "granary_collimator_operator_v1";
+            const USERS_KEY = "granary_collimator_users_v1";
+
+            const tabSignIn = document.getElementById("tab-signin");
+            const tabRegister = document.getElementById("tab-register");
+            const form = document.getElementById("login-form");
+            const nameInput = document.getElementById("operator-name");
+            const passInput = document.getElementById("operator-password");
+            const rememberCheck = document.getElementById("remember-me");
+            const togglePassBtn = document.getElementById("btn-toggle-pass");
+            const submitBtn = document.getElementById("btn-submit");
+            const guestBtn = document.getElementById("btn-guest");
+            const msgBox = document.getElementById("login-message");
+
+            let mode = "signin";
+
+            function showMsg(text, isError) {
+                msgBox.textContent = text;
+                msgBox.classList.remove("hidden", "error", "success");
+                msgBox.classList.add(isError ? "error" : "success");
+            }
+
+            function setMode(nextMode) {
+                mode = nextMode;
+                const isSignIn = mode === "signin";
+                tabSignIn.classList.toggle("active", isSignIn);
+                tabRegister.classList.toggle("active", !isSignIn);
+                tabSignIn.setAttribute("aria-selected", String(isSignIn));
+                tabRegister.setAttribute("aria-selected", String(!isSignIn));
+                passInput.setAttribute("autocomplete", isSignIn ? "current-password" : "new-password");
+                submitBtn.textContent = isSignIn ? "Enter Collimator Bay" : "Register & Launch Bay";
+                msgBox.classList.add("hidden");
+            }
+
+            function getStoredUsers() {
+                try {
+                    return JSON.parse(localStorage.getItem(USERS_KEY) || "{}");
+                } catch {
+                    return {};
+                }
+            }
+
+            function saveOperatorSession(name) {
+                const payload = JSON.stringify({ operator: name, signedInAt: Date.now() });
+                if (rememberCheck.checked) {
+                    localStorage.setItem(OPERATOR_KEY, payload);
+                } else {
+                    sessionStorage.setItem(OPERATOR_KEY, payload);
+                    localStorage.removeItem(OPERATOR_KEY);
+                }
+            }
+
+            tabSignIn.addEventListener("click", () => setMode("signin"));
+            tabRegister.addEventListener("click", () => setMode("register"));
+
+            togglePassBtn.addEventListener("click", () => {
+                const showing = passInput.type === "text";
+                passInput.type = showing ? "password" : "text";
+                togglePassBtn.textContent = showing ? "Show" : "Hide";
+            });
+
+            form.addEventListener("submit", (e) => {
+                e.preventDefault();
+                const operator = nameInput.value.trim();
+                const password = passInput.value;
+
+                if (operator.length < 2) {
+                    showMsg("Please enter a valid operator callsign or email.", true);
+                    nameInput.focus();
+                    return;
+                }
+                if (password.length < 4) {
+                    showMsg("Password must be at least 4 characters.", true);
+                    passInput.focus();
+                    return;
+                }
+
+                const users = getStoredUsers();
+                const key = operator.toLowerCase();
+
+                if (mode === "register") {
+                    if (users[key]) {
+                        showMsg("Operator already registered. Switch to Sign In.", true);
+                        return;
+                    }
+                    users[key] = { displayName: operator, password };
+                    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+                    saveOperatorSession(operator);
+                    showMsg("Operator registered! Launching Granary Collimator...", false);
+                } else {
+                    if (users[key] && users[key].password !== password) {
+                        showMsg("Incorrect password for this operator.", true);
+                        return;
+                    }
+                    saveOperatorSession(users[key] ? users[key].displayName : operator);
+                    showMsg("Access granted! Redirecting to Collimator Bay...", false);
+                }
+
+                setTimeout(() => {
+                    window.location.href = "index.html";
+                }, 450);
+            });
+
+            guestBtn.addEventListener("click", () => {
+                saveOperatorSession("Guest Operator");
+                window.location.href = "index.html";
+            });
+        })();
+    </script>
+</body>
+</html>

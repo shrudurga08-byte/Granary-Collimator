@@ -64,6 +64,7 @@
         levelBtns: Array.from(document.querySelectorAll(".lvl-btn")),
         btnPhases: document.getElementById("btn-phases"),
         btnMute: document.getElementById("btn-mute"),
+        btnLogin: document.getElementById("btn-login"),
         btnRestart: document.getElementById("btn-restart"),
         chutePills: document.getElementById("chute-pills"),
         sliderSlit: document.getElementById("slider-slit"),
@@ -1660,8 +1661,26 @@
         requestAnimationFrame(gameLoop);
     }
 
+    function syncOperatorBadge() {
+        if (!dom.btnLogin) return;
+        try {
+            const raw = localStorage.getItem("granary_collimator_operator_v1") ||
+                sessionStorage.getItem("granary_collimator_operator_v1");
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.operator) {
+                const shortName = parsed.operator.split("@")[0].slice(0, 14);
+                dom.btnLogin.textContent = shortName;
+                dom.btnLogin.title = `Signed in as ${parsed.operator} (Click to switch)`;
+            }
+        } catch {
+            // Ignore storage errors
+        }
+    }
+
     function init() {
         buildPhaseStripAndModal();
+        syncOperatorBadge();
         initDustMotes();
         bindBaseEvents();
         bindUiEvents();
