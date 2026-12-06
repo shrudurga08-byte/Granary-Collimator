@@ -437,6 +437,298 @@
     }
 
     // =========================================================================
+    // PARALLEL-RAY OPTICAL SOLVER & PARTICLE STREAM (Phases 7-8)
+    // =========================================================================
+    const RAY_COUNT = 11;
+
+    function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+    }
+
+    function intersectRaySegment(ox, oy, dx, dy, ax, ay, bx, by) {
+        const sx = bx - ax;
+        const sy = by - ay;
+        const denom = dx * sy - dy * sx;
+        if (Math.abs(denom) < 1e-6) return null;
+        const qpx = ax - ox;
+        const qpy = ay - oy;
+        const t = (qpx * sy - qpy * sx) / denom;
+        const u = (qpx * dy - qpy * dx) / denom;
+        if (t > 1.0 && u >= 0 && u <= 1) {
+            return { t, u, x: ox + dx * t, y: oy + dy * t };
+        }
+        return null;
+    }
+
+    function intersectRayCircle(ox, oy, dx, dy, cx, cy, r) {
+        const fx = ox - cx;
+        const fy = oy - cy;
+        const b = 2 * (fx * dx + fy * dy);
+        const c = fx * fx + fy * fy - r * r;
+        const disc = b * b - 4 * c;
+        if (disc < 0) return null;
+        const sqrtD = Math.sqrt(disc);
+        const t1 = (-b - sqrtD) / 2;
+        const t2 = (-b + sqrtD) / 2;
+        const t = t1 > 1.0 ? t1 : t2 > 1.0 ? t2 : -1;
+        if (t <= 1.0) return null;
+        return { t, x: ox + dx * t, y: oy + dy * t };
+    }
+
+    function intersectRayBounds(ox, oy, dx, dy) {
+        let bestT = 2000;
+        if (dx > 1e-5) bestT = Math.min(bestT, (LOGICAL_WIDTH - ox) / dx);
+        else if (dx < -1e-5) bestT = Math.min(bestT, (0 - ox) / dx);
+        if (dy > 1e-5) bestT = Math.min(bestT, (LOGICAL_HEIGHT - oy) / dy);
+        else if (dy < -1e-5) bestT = Math.min(bestT, (0 - oy) / dy);
+        bestT = Math.max(2, bestT);
+        return { t: bestT, x: ox + dx * bestT, y: oy + dy * bestT };
+    }
+
+    function traceAllRays() {
+        state.rays = [];
+        if (!state.level) return;
+
+        const em = state.level.emitter;
+        const baseAngle = degToRad(em.angleDeg);
+        const spread = degToRad(em.spreadDeg);
+
+        for (const c of state.level.collimators) {
+            c.hitCount = 0;
+        }
+
+        let targetHits = 0;
+        let parallelScoreSum = 0;
+        let activeHopperHits = 0;
+        let standbyHopperHits = 0;
+
+        for (let i = 0; i < RAY_COUNT; i++) {
+            const norm = RAY_COUNT === 1 ? 0 : (i / (RAY_COUNT - 1)) * 2 - 1;
+            const emNx = -Math.sin(baseAngle);
+            const emNy = Math.cos(baseAngle);
+
+            let ox = em.x + emNx * norm * (em.sourceWidth * 0.5);
+            let oy = em.y + emNy * norm * (em.sourceWidth * 0.5);
+            let angle = baseAngle + norm * spread;
+            let collimated = false;
+            let lastCollimator = -1;
+            let lastBarrier = -1;
+
+            const segments = [];
+            let hitTarget = false;
+            let jammed = false;
+
+            for (let step = 0; step < 9; step++) {
+                const dx = Math.cos(angle);
+                const dy = Math.sin(angle);
+
+                let nearest = { kind: "bounds", ...intersectRayBounds(ox, oy, dx, dy) };
+
+                // Check silo-chute collimators
+                state.level.collimators.forEach((c, idx) => {
+                    if (idx === lastCollimator) return;
+                    const nx = -Math.sin(c.angle);
+                    const ny = Math.cos(c.angle);
+                    const half = COLLIMATOR_FUNNEL * 0.5;
+                    const hit = intersectRaySegment(
+                        ox, oy, dx, dy,
+                        c.x - nx * half, c.y - ny * half,
+                        c.x + nx * half, c.y + ny * half
+                    );
+                    if (hit && hit.t < nearest.t) {
+                        nearest = { kind: "collimator", index: idx, chute: c, ...hit };
+                    }
+                });
+
+                // Check phase barriers (hook for Phase 10)
+                if (state.level.barriers) {
+                    state.level.barriers.forEach((b, idx) => {
+                        if (idx === lastBarrier) return;
+                        const hit = intersectRaySegment(
+                            ox, oy, dx, dy,
+                            b.x, b.y - b.height * 0.5,
+                            b.x, b.y + b.height * 0.5
+                        );
+                        if (hit && hit.t < nearest.t) {
+                            nearest = { kind: "barrier", index: idx, barrier: b, ...hit };
+                        }
+                    });
+                }
+
+                // Check clogged auger hoppers (hook for Phase 11)
+                if (state.level.hoppers) {
+                    state.level.hoppers.forEach((h) => {
+                        const hit = intersectRayCircle(ox, oy, dx, dy, h.x, h.y, h.r);
+                        if (hit && hit.t < nearest.t) {
+                            nearest = { kind: "hopper", hopper: h, ...hit };
+                        }
+                    });
+                }
+
+                // Check target aperture receiver (hook for Phase 9)
+                if (state.level.target) {
+                    const tgt = state.level.target;
+                    const hit = intersectRaySegment(
+                        ox, oy, dx, dy,
+                        tgt.x, tgt.y - tgt.height * 0.5,
+                        tgt.x, tgt.y + tgt.height * 0.5
+                    );
+                    if (hit && hit.t < nearest.t) {
+                        nearest = { kind: "target", target: tgt, ...hit };
+                    }
+                }
+
+                segments.push({
+                    x1: ox,
+                    y1: oy,
+                    x2: nearest.x,
+                    y2: nearest.y,
+                    collimated
+                });
+
+                if (nearest.kind === "collimator") {
+                    const c = nearest.chute;
+                    c.hitCount++;
+                    lastCollimator = nearest.index;
+                    const ratio = (nearest.u - 0.5) * 2; // -1..+1
+                    const divFactor = clamp(
+                        (c.slitWidth - COLLIMATOR_MIN_SLIT) / (COLLIMATOR_MAX_SLIT - COLLIMATOR_MIN_SLIT),
+                        0,
+                        1
+                    );
+                    const nx = -Math.sin(c.angle);
+                    const ny = Math.cos(c.angle);
+                    const exitOffset = ratio * (c.slitWidth * 0.5);
+                    const relAngle = normalizeAngle(angle - c.angle);
+
+                    ox = c.x + nx * exitOffset + Math.cos(c.angle) * 14;
+                    oy = c.y + ny * exitOffset + Math.sin(c.angle) * 14;
+                    angle = c.angle + relAngle * (0.04 + 0.58 * divFactor) + ratio * degToRad(8 * divFactor);
+                    collimated = c.slitWidth <= 30;
+                } else if (nearest.kind === "barrier") {
+                    const b = nearest.barrier;
+                    lastBarrier = nearest.index;
+                    const phaseInfo = typeof getBarrierPhaseState === "function" ? getBarrierPhaseState(b) : { mode: "CYAN" };
+                    const localOffset = Math.abs(nearest.y - b.y);
+                    const passable =
+                        phaseInfo.mode === "CYAN" ||
+                        (phaseInfo.mode === "AMBER" && localOffset <= 15);
+                    if (passable) {
+                        ox = nearest.x + dx * 2;
+                        oy = nearest.y + dy * 2;
+                    } else {
+                        break;
+                    }
+                } else if (nearest.kind === "hopper") {
+                    jammed = true;
+                    if (nearest.hopper.standby) {
+                        standbyHopperHits++;
+                    } else {
+                        activeHopperHits++;
+                    }
+                    if (Math.random() < 0.25 && typeof spawnSpark === "function") {
+                        spawnSpark(nearest.x, nearest.y, nearest.hopper.standby ? "#ffb830" : "#ff4d5a");
+                    }
+                    break;
+                } else if (nearest.kind === "target") {
+                    hitTarget = true;
+                    targetHits++;
+                    const angDiff = Math.abs(normalizeAngle(angle - degToRad(nearest.target.idealAngleDeg || 0)));
+                    const rayFocus = clamp(1 - angDiff / degToRad(16), 0, 1) * (collimated ? 1 : 0.6);
+                    parallelScoreSum += rayFocus;
+                    break;
+                } else {
+                    break;
+                }
+            }
+
+            state.rays.push({ segments, hitTarget, jammed, index: i });
+        }
+
+        const rawAlign = (parallelScoreSum / RAY_COUNT) * 100;
+        state.alignmentPct = Math.round(clamp(rawAlign, 0, 100));
+        state.lastRayStats = {
+            targetHits,
+            activeHopperHits,
+            standbyHopperHits
+        };
+    }
+
+    function drawEmitter(em) {
+        ctx.save();
+        ctx.translate(em.x, em.y);
+        ctx.rotate(degToRad(em.angleDeg));
+
+        // Silo emitter drum
+        ctx.fillStyle = "#263342";
+        ctx.strokeStyle = "#d99b38";
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(-38, -36, 42, 72);
+        ctx.strokeRect(-38, -36, 42, 72);
+
+        // Glowing wheat-energy core
+        const coreGrad = ctx.createLinearGradient(-10, 0, 12, 0);
+        coreGrad.addColorStop(0, "#ffb830");
+        coreGrad.addColorStop(1, "#ffe596");
+        ctx.fillStyle = coreGrad;
+        ctx.fillRect(-6, -24, 12, 48);
+
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#e7b448";
+        ctx.fillText("SILO EMITTER", em.x - 10, em.y - 46);
+        ctx.restore();
+    }
+
+    function drawParticleRays() {
+        for (const ray of state.rays) {
+            for (const seg of ray.segments) {
+                const beamColor = ray.jammed
+                    ? "rgba(255, 77, 90, 0.72)"
+                    : seg.collimated
+                        ? "rgba(46, 230, 214, 0.78)"
+                        : "rgba(255, 192, 66, 0.56)";
+
+                // Outer glow
+                ctx.strokeStyle = beamColor;
+                ctx.lineWidth = seg.collimated ? 3.2 : 2.2;
+                ctx.beginPath();
+                ctx.moveTo(seg.x1, seg.y1);
+                ctx.lineTo(seg.x2, seg.y2);
+                ctx.stroke();
+
+                // Crisp inner core
+                ctx.strokeStyle = seg.collimated ? "rgba(218, 255, 250, 0.85)" : "rgba(255, 240, 194, 0.65)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(seg.x1, seg.y1);
+                ctx.lineTo(seg.x2, seg.y2);
+                ctx.stroke();
+
+                // Streaming grain particles along ray
+                const segLen = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+                if (segLen > 12) {
+                    const ux = (seg.x2 - seg.x1) / segLen;
+                    const uy = (seg.y2 - seg.y1) / segLen;
+                    const spacing = 44;
+                    const offset = (state.elapsed * 210 + ray.index * 17) % spacing;
+                    ctx.fillStyle = ray.jammed ? "#ff7b85" : seg.collimated ? "#aafff6" : "#ffe6a3";
+                    for (let d = offset; d < segLen; d += spacing) {
+                        ctx.beginPath();
+                        ctx.arc(seg.x1 + ux * d, seg.y1 + uy * d, seg.collimated ? 2.1 : 1.7, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -504,12 +796,15 @@
             state.harmonicPhase = (state.harmonicPhase % PHASE_COUNT) + 1;
         }
         updateSelectedChuteFromKeys(dt);
+        traceAllRays();
     }
 
     function render() {
         ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
         drawTerracedElevatorBackdrop();
         if (state.level) {
+            drawParticleRays();
+            drawEmitter(state.level.emitter);
             state.level.collimators.forEach((chute, idx) => {
                 drawCollimator(chute, idx === state.selectedChute);
             });
