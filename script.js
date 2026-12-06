@@ -239,6 +239,204 @@
     }
 
     // =========================================================================
+    // SILO-CHUTE COLLIMATORS & DIRECT MANIPULATION (Phase 6)
+    // =========================================================================
+    const COLLIMATOR_MIN_SLIT = 16;
+    const COLLIMATOR_MAX_SLIT = 84;
+    const COLLIMATOR_FUNNEL = 108;
+
+    function createCollimator(cfg) {
+        return {
+            id: cfg.id,
+            x: cfg.x,
+            y: cfg.y,
+            minY: cfg.minY,
+            maxY: cfg.maxY,
+            angle: degToRad(cfg.angleDeg || 0),
+            slitWidth: cfg.slitWidth || 68,
+            hitCount: 0,
+            collimatedRatio: 0
+        };
+    }
+
+    function getCollimatorHandles(chute) {
+        const cosA = Math.cos(chute.angle);
+        const sinA = Math.sin(chute.angle);
+        const nx = -sinA;
+        const ny = cosA;
+        const jawOffset = chute.slitWidth * 0.5 + 10;
+        return {
+            aimX: chute.x + cosA * 48,
+            aimY: chute.y + sinA * 48,
+            topJawX: chute.x + nx * jawOffset,
+            topJawY: chute.y + ny * jawOffset,
+            botJawX: chute.x - nx * jawOffset,
+            botJawY: chute.y - ny * jawOffset
+        };
+    }
+
+    function pickCollimatorControl(px, py) {
+        if (!state.level) return null;
+        for (let i = state.level.collimators.length - 1; i >= 0; i--) {
+            const c = state.level.collimators[i];
+            const h = getCollimatorHandles(c);
+            if (Math.hypot(px - h.aimX, py - h.aimY) <= 16) {
+                return { index: i, mode: "angle" };
+            }
+            if (
+                Math.hypot(px - h.topJawX, py - h.topJawY) <= 15 ||
+                Math.hypot(px - h.botJawX, py - h.botJawY) <= 15
+            ) {
+                return { index: i, mode: "slit" };
+            }
+            if (Math.hypot(px - c.x, py - c.y) <= 36) {
+                return { index: i, mode: "pos" };
+            }
+        }
+        return null;
+    }
+
+    function applyCollimatorDrag(px, py) {
+        if (!state.level || state.pointer.chuteIndex < 0) return;
+        const chute = state.level.collimators[state.pointer.chuteIndex];
+        if (!chute) return;
+
+        if (state.pointer.dragMode === "pos") {
+            chute.y = clamp(py, chute.minY, chute.maxY);
+        } else if (state.pointer.dragMode === "angle") {
+            const dx = Math.max(18, px - chute.x);
+            const dy = py - chute.y;
+            chute.angle = clamp(Math.atan2(dy, dx), degToRad(-35), degToRad(35));
+        } else if (state.pointer.dragMode === "slit") {
+            const nx = -Math.sin(chute.angle);
+            const ny = Math.cos(chute.angle);
+            const proj = Math.abs((px - chute.x) * nx + (py - chute.y) * ny);
+            chute.slitWidth = clamp(Math.round((proj - 10) * 2), COLLIMATOR_MIN_SLIT, COLLIMATOR_MAX_SLIT);
+        }
+    }
+
+    function updateSelectedChuteFromKeys(dt) {
+        if (!state.level || state.level.collimators.length === 0) return;
+        const chute = state.level.collimators[state.selectedChute];
+        if (!chute) return;
+
+        const moveSpeed = 165;
+        const rotSpeed = degToRad(42);
+        const slitSpeed = 52;
+
+        if (state.keys.has("KeyW") || state.keys.has("ArrowUp")) {
+            chute.y = clamp(chute.y - moveSpeed * dt, chute.minY, chute.maxY);
+        }
+        if (state.keys.has("KeyS") || state.keys.has("ArrowDown")) {
+            chute.y = clamp(chute.y + moveSpeed * dt, chute.minY, chute.maxY);
+        }
+        if (state.keys.has("KeyA") || state.keys.has("ArrowLeft")) {
+            chute.angle = clamp(chute.angle - rotSpeed * dt, degToRad(-35), degToRad(35));
+        }
+        if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) {
+            chute.angle = clamp(chute.angle + rotSpeed * dt, degToRad(-35), degToRad(35));
+        }
+        if (state.keys.has("KeyQ") || state.keys.has("BracketLeft")) {
+            chute.slitWidth = clamp(chute.slitWidth - slitSpeed * dt, COLLIMATOR_MIN_SLIT, COLLIMATOR_MAX_SLIT);
+        }
+        if (state.keys.has("KeyE") || state.keys.has("BracketRight")) {
+            chute.slitWidth = clamp(chute.slitWidth + slitSpeed * dt, COLLIMATOR_MIN_SLIT, COLLIMATOR_MAX_SLIT);
+        }
+    }
+
+    function drawCollimator(chute, isSelected) {
+        // Vertical terrace guide rail
+        ctx.save();
+        ctx.strokeStyle = isSelected ? "rgba(46, 230, 214, 0.45)" : "rgba(125, 148, 173, 0.24)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(chute.x, chute.minY - 22);
+        ctx.lineTo(chute.x, chute.maxY + 22);
+        ctx.stroke();
+
+        // Rail end stops
+        ctx.fillStyle = "#394a5c";
+        ctx.fillRect(chute.x - 8, chute.minY - 24, 16, 6);
+        ctx.fillRect(chute.x - 8, chute.maxY + 18, 16, 6);
+
+        // Chute housing rotated by chute.angle
+        ctx.translate(chute.x, chute.y);
+        ctx.rotate(chute.angle);
+
+        const halfFunnel = COLLIMATOR_FUNNEL * 0.5;
+        const halfSlit = chute.slitWidth * 0.5;
+        const isTight = chute.slitWidth <= 28;
+
+        // Selection halo
+        if (isSelected) {
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.5)";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-26, -halfFunnel - 6, 54, COLLIMATOR_FUNNEL + 12);
+        }
+
+        // Outer intake funnel flanks
+        ctx.fillStyle = "#24303e";
+        ctx.strokeStyle = isSelected ? "#2ee6d6" : "#5d748d";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-22, -halfFunnel);
+        ctx.lineTo(8, -halfSlit);
+        ctx.lineTo(8, -halfFunnel);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-22, halfFunnel);
+        ctx.lineTo(8, halfSlit);
+        ctx.lineTo(8, halfFunnel);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Sliding brass collimator jaws
+        const jawH = Math.max(12, halfFunnel - halfSlit);
+        ctx.fillStyle = isTight ? "#2ee6d6" : "#d99b38";
+        ctx.fillRect(-4, -halfSlit - jawH, 22, jawH);
+        ctx.fillRect(-4, halfSlit, 22, jawH);
+
+        // Jaw inner lips
+        ctx.fillStyle = "#0e141b";
+        ctx.fillRect(2, -halfSlit - 3, 14, 3);
+        ctx.fillRect(2, halfSlit, 14, 3);
+
+        // Aim guide nozzle rod & handle
+        ctx.strokeStyle = isTight ? "rgba(46, 230, 214, 0.75)" : "rgba(231, 180, 72, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(18, 0);
+        ctx.lineTo(48, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = isSelected ? "#2ee6d6" : "#e7b448";
+        ctx.beginPath();
+        ctx.arc(48, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Jaw grip dots
+        ctx.fillStyle = "#fff1c9";
+        ctx.beginPath();
+        ctx.arc(7, -halfSlit - 10, 4, 0, Math.PI * 2);
+        ctx.arc(7, halfSlit + 10, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // Label badge
+        ctx.save();
+        ctx.font = "700 11px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = isSelected ? "#2ee6d6" : "#9db0c4";
+        ctx.fillText(`${chute.id} · ${Math.round(chute.slitWidth)}px`, chute.x, chute.y - COLLIMATOR_FUNNEL * 0.5 - 12);
+        ctx.restore();
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -261,12 +459,31 @@
             state.pointer.x = pt.x;
             state.pointer.y = pt.y;
             state.pointer.down = true;
+            if (state.mode === GAME_STATE.PLAYING) {
+                const picked = pickCollimatorControl(pt.x, pt.y);
+                if (picked) {
+                    state.selectedChute = picked.index;
+                    state.pointer.chuteIndex = picked.index;
+                    state.pointer.dragMode = picked.mode;
+                }
+            }
         });
         window.addEventListener("pointermove", (e) => {
             const pt = toCanvasCoords(e.clientX, e.clientY);
             state.pointer.x = pt.x;
             state.pointer.y = pt.y;
+            if (state.pointer.down && state.mode === GAME_STATE.PLAYING) {
+                applyCollimatorDrag(pt.x, pt.y);
+            }
         });
+        canvas.addEventListener("wheel", (e) => {
+            if (state.mode !== GAME_STATE.PLAYING || !state.level) return;
+            e.preventDefault();
+            const chute = state.level.collimators[state.selectedChute];
+            if (!chute) return;
+            const delta = e.deltaY > 0 ? 4 : -4;
+            chute.slitWidth = clamp(chute.slitWidth + delta, COLLIMATOR_MIN_SLIT, COLLIMATOR_MAX_SLIT);
+        }, { passive: false });
         window.addEventListener("pointerup", () => {
             state.pointer.down = false;
             state.pointer.dragMode = null;
@@ -286,11 +503,17 @@
             state.phaseTimer -= PHASE_STEP_DURATION;
             state.harmonicPhase = (state.harmonicPhase % PHASE_COUNT) + 1;
         }
+        updateSelectedChuteFromKeys(dt);
     }
 
     function render() {
         ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
         drawTerracedElevatorBackdrop();
+        if (state.level) {
+            state.level.collimators.forEach((chute, idx) => {
+                drawCollimator(chute, idx === state.selectedChute);
+            });
+        }
     }
 
     let lastTimestamp = 0;
