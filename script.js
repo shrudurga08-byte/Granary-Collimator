@@ -994,6 +994,77 @@
     }
 
     // =========================================================================
+    // LEVEL DEFINITIONS & LOADER (Phases 12-15)
+    // =========================================================================
+    const LEVEL_DEFINITIONS = [
+        {
+            id: 1,
+            name: "LEVEL 1/3 · TERRACED INTAKE (TUTORIAL)",
+            shortTitle: "Terraced Intake",
+            brief: "Master silo-chute narrowing and parallel alignment before clogged auger hoppers begin cycling.",
+            hint: "Drag C1 & C2 to Y=320, straighten Angle to 0°, and narrow Slit Width below 30px to clear standby augers.",
+            alignThreshold: 72,
+            emitter: { x: 92, y: 320, angleDeg: 0, spreadDeg: 14, sourceWidth: 52 },
+            collimators: [
+                { id: "C1", x: 330, y: 215, minY: 165, maxY: 475, angleDeg: 10, slitWidth: 74 },
+                { id: "C2", x: 650, y: 420, minY: 165, maxY: 475, angleDeg: -10, slitWidth: 70 }
+            ],
+            barriers: [],
+            hoppers: [
+                { x: 495, y: 225, baseY: 225, r: 32, standby: true },
+                { x: 495, y: 415, baseY: 415, r: 32, standby: true },
+                { x: 820, y: 235, baseY: 235, r: 30, standby: true },
+                { x: 820, y: 405, baseY: 405, r: 30, standby: true }
+            ],
+            target: { x: 970, y: 320, height: 48, idealAngleDeg: 0 }
+        }
+    ];
+
+    function loadLevel(index) {
+        const safeIndex = clamp(index, 0, LEVEL_DEFINITIONS.length - 1);
+        const def = LEVEL_DEFINITIONS[safeIndex];
+        state.levelIndex = safeIndex;
+        state.levelTime = 0;
+        state.phaseTimer = 0;
+        state.harmonicPhase = 1;
+        state.integrity = 100;
+        state.alignmentPct = 0;
+        state.apertureLock = 0;
+        state.selectedChute = 0;
+        state.sparks = [];
+
+        state.level = {
+            ...def,
+            emitter: { ...def.emitter },
+            collimators: def.collimators.map(createCollimator),
+            barriers: def.barriers.map((b) => ({ ...b })),
+            hoppers: def.hoppers.map((h) => ({ ...h })),
+            target: { ...def.target }
+        };
+
+        if (typeof rebuildChutePills === "function") {
+            rebuildChutePills();
+        }
+        traceAllRays();
+    }
+
+    function drawLevelBanner() {
+        if (!state.level) return;
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 22, 30, 0.78)";
+        ctx.strokeStyle = "rgba(231, 180, 72, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.fillRect(20, 14, 700, 30);
+        ctx.strokeRect(20, 14, 700, 30);
+
+        ctx.font = "600 12px Segoe UI, sans-serif";
+        ctx.fillStyle = "#e7d9b8";
+        ctx.textAlign = "left";
+        ctx.fillText(state.level.hint, 32, 33);
+        ctx.restore();
+    }
+
+    // =========================================================================
     // INPUT & LOOP BOOTSTRAP
     // =========================================================================
     function toCanvasCoords(clientX, clientY) {
@@ -1095,6 +1166,7 @@
                 drawCollimator(chute, idx === state.selectedChute);
             });
             drawSparks();
+            drawLevelBanner();
         }
         ctx.restore();
     }
@@ -1114,6 +1186,7 @@
     function init() {
         initDustMotes();
         bindBaseEvents();
+        loadLevel(0);
         requestAnimationFrame(gameLoop);
     }
 
