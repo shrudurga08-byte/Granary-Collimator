@@ -1510,7 +1510,12 @@
     function bindBaseEvents() {
         window.addEventListener("keydown", (e) => {
             state.keys.add(e.code);
-            if (e.code === "KeyR") {
+            if (e.code === "Escape" && !dom.phasesModal.classList.contains("hidden")) {
+                dom.phasesModal.classList.add("hidden");
+            } else if (e.code === "Enter" && state.mode !== GAME_STATE.PLAYING && state.mode !== GAME_STATE.PAUSED) {
+                e.preventDefault();
+                dom.overlayPrimary.click();
+            } else if (e.code === "KeyR") {
                 e.preventDefault();
                 startLevel(state.levelIndex);
             } else if (e.code === "KeyM") {

@@ -29,6 +29,7 @@ A single-screen 2D HTML5 Canvas puzzle game set inside terraced grain elevators.
   - `Q` / `E` or `[` / `]`: Narrow / widen collimator slit
   - `Tab` or `1` / `2` / `3`: Switch active collimator chute
   - `P` or `Space`: Pause / Resume operations
+  - `Enter` / `Escape`: Confirm active overlay / close 20-Phase Matrix modal
   - `R`: Instant restart current level
   - `M`: Toggle Web Audio SFX
 - **Dock Sliders & Telemetry**: Precision sliders for Slit Width, Chute Angle, and Rail Height, plus live **Run Timer** and per-level **Best Time** tracking (`localStorage`), barrier phase glyphs (`○`, `||`, `×`), and active collimator trajectory sightline.
@@ -55,3 +56,4 @@ A single-screen 2D HTML5 Canvas puzzle game set inside terraced grain elevators.
 | 16 | Post-Release | Run timer HUD, per-level best-time persistence, and `P`/`Space` pause |
 | 17 | Post-Release | Colorblind phase barrier glyphs (`○`, `\|\|`, `×`) and aim trajectory sightline |
 | 18 | Post-Release | Documentation update for telemetry, pause flow, and accessibility features |
+| 19 | Post-Release | Keyboard `Enter` overlay confirm and `Escape` modal close shortcuts |
